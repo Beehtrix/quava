@@ -15,11 +15,15 @@ import com.dhibaid.quava.service.DeviceStatus
 import com.dhibaid.quava.service.DeviceStatusCollector
 import com.dhibaid.quava.service.NotificationTransport
 import com.dhibaid.quava.service.QuavaService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -408,7 +412,7 @@ class PairingServer(
      * daemon's grant or denial. On success, returns the daemon's SSH host
      * key fingerprint to pin instead of trusting it blindly.
      */
-    suspend fun openSshTunnel(clientPublicKeyBlob: ByteArray): Result<ByteArray> {
+    suspend fun openSshTunnel(clientPublicKeyBlob: ByteArray): Result<SshTunnelGrant> {
         val session = synchronized(lock) { activeSession }
             ?: return Result.failure(IllegalStateException("not connected to a host"))
         return try {
@@ -418,14 +422,31 @@ class PairingServer(
                 val reason = ack.payload[1] as? String ?: "ssh access was denied"
                 Result.failure(IllegalStateException(reason))
             } else {
+                // Assigning the tunnel ID publishes it to sendSshData and
+                // closeSshTunnel. If this coroutine was cancelled, nobody
+                // owns the grant: openSshTunnel already told the daemon to
+                // drop it, and recording the ID here would only leak it.
+                currentCoroutineContext().ensureActive()
                 val fingerprint = ack.payload[2] as? ByteArray ?: ByteArray(0)
                 synchronized(lock) { sshTunnelId = ack.transactionId }
-                Result.success(fingerprint)
+                Result.success(SshTunnelGrant(fingerprint, ack.transactionId))
             }
+        } catch (e: TimeoutCancellationException) {
+            // The daemon never answered. That is a failed open to report on
+            // the terminal, not a cancellation of the caller.
+            Result.failure(IllegalStateException("the computer did not answer the ssh request", e))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
+
+    /** A granted tunnel plus the host key fingerprint it must be pinned to. */
+    class SshTunnelGrant internal constructor(
+        val hostKeyFingerprint: ByteArray,
+        val tunnelId: ByteArray,
+    )
 
     /** Sends one chunk of SSH protocol bytes for the currently open tunnel, if any. */
     fun sendSshData(chunk: ByteArray) {
@@ -438,12 +459,26 @@ class PairingServer(
         }
     }
 
-    /** Ends the current SSH tunnel, telling the daemon so it can tear its side down too. */
-    fun closeSshTunnel(reason: String = "") {
+    /**
+     * Ends the current SSH tunnel, telling the daemon so it can tear its side
+     * down too. Pass [onlyTunnelId] to release one specific grant: a caller
+     * that is cleaning up after a tunnel it abandoned must not tear down the
+     * tunnel that a newer attempt has since installed.
+     */
+    fun closeSshTunnel(reason: String = "", onlyTunnelId: ByteArray? = null) {
         val (session, tunnelId) = synchronized(lock) {
-            val result = activeSession to sshTunnelId
-            sshTunnelId = null
-            result
+            val current = sshTunnelId
+            when {
+                // Nobody has installed it yet: still release the grant the
+                // caller was handed, or the daemon keeps it open forever.
+                current == null && onlyTunnelId != null -> activeSession to onlyTunnelId
+                // A newer attempt owns the tunnel now; leave it alone.
+                onlyTunnelId != null && !current!!.contentEquals(onlyTunnelId) -> activeSession to null
+                else -> {
+                    sshTunnelId = null
+                    activeSession to current
+                }
+            }
         }
         if (session != null && tunnelId != null) {
             try {

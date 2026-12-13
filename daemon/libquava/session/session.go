@@ -354,11 +354,17 @@ func (s *Session) dispatchIncoming(ctx context.Context, msg protocol.Message) {
 	job := inputJob{ctx: ctx, msg: msg}
 	switch msg.Type {
 	case protocol.MessageTypeSSHOpen, protocol.MessageTypeSSHData, protocol.MessageTypeSSHClose:
-		// Unlike eventQueue, this send is deliberately blocking with no
-		// drop fallback: dropping a clipboard/notification message is
-		// harmless, but dropping one SSHData chunk would desync the SSH
-		// protocol riding inside it and corrupt the stream.
-		s.sshQueue <- job
+		// Dropping one SSHData chunk would desync the SSH protocol riding
+		// inside it, so an overflowing queue cannot be met with a silent
+		// drop. It must not stall this goroutine either: it is the session's
+		// only frame reader, and parking it here stops heartbeats being
+		// answered, which drops the whole session. A tunnel the worker
+		// cannot drain is torn down instead, and the peer is told so.
+		select {
+		case s.sshQueue <- job:
+		default:
+			s.overflowSSHTunnel(ctx, msg)
+		}
 		return
 	}
 	if msg.Type == protocol.MessageTypeInputEvent {
@@ -611,11 +617,13 @@ func (s *Session) Close() error {
 		return nil
 	}
 	s.sshMu.Lock()
-	if s.sshTunnel != nil {
-		_ = s.sshTunnel.Close()
-		s.sshTunnel = nil
-	}
+	tunnel := s.sshTunnel
+	s.sshTunnel = nil
+	s.sshTunnelID = nil
 	s.sshMu.Unlock()
+	if tunnel != nil {
+		_ = tunnel.Close()
+	}
 	return s.conn.Close()
 }
 

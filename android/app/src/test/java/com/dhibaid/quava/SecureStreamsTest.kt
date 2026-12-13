@@ -89,6 +89,47 @@ class SecureStreamsTest {
         }
     }
 
+    /**
+     * Issue #64: a write refused before any byte leaves (Android throws
+     * NetworkOnMainThreadException this way) must neither burn a nonce nor
+     * leave the refused frame queued. Otherwise the next frame is sealed with
+     * a counter the daemon does not expect, it fails authentication there and
+     * the whole session drops.
+     */
+    @Test
+    fun refusedWriteKeepsStreamInStep() {
+        val wire = ByteArrayOutputStream()
+        var refuse = true
+        val socket = object : java.io.OutputStream() {
+            override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+            override fun write(b: ByteArray, off: Int, len: Int) {
+                if (refuse) throw IllegalStateException("refused before writing")
+                wire.write(b, off, len)
+            }
+        }
+        val output = DataOutputStream(SealingOutputStream(socket, key, max))
+
+        try {
+            output.writeInt(1)
+            output.write(byteArrayOf(42))
+            fail("the refused write was not reported")
+        } catch (_: IllegalStateException) {
+        }
+
+        refuse = false
+        output.writeInt(3)
+        output.write(byteArrayOf(1, 2, 3))
+        output.flush()
+
+        // Exactly the second frame, sealed with the first counter.
+        val input = DataInputStream(SealedInputStream(ByteArrayInputStream(wire.toByteArray()), key, max))
+        assertEquals(3, input.readInt())
+        val body = ByteArray(3)
+        input.readFully(body)
+        assertArrayEquals(byteArrayOf(1, 2, 3), body)
+        assertEquals(-1, input.read())
+    }
+
     @Test
     fun replayedFrameIsRejected() {
         val one = seal(byteArrayOf(1))

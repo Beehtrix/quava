@@ -9,7 +9,10 @@ import com.dhibaid.quava.service.DeviceStatus
 import com.dhibaid.quava.service.NotificationTransport
 import com.upokecenter.cbor.CBORObject
 import com.upokecenter.cbor.CBORType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.ConcurrentHashMap
@@ -403,10 +406,30 @@ class PairingProtocol(private val appContext: Context) {
         pendingSshOpenAcks[key] = deferred
         try {
             writeMessage(session.output, Message(SSH_OPEN, transactionId, mapOf(0 to clientPublicKeyBlob)))
-            return withTimeout(SSH_OPEN_TIMEOUT_MS) { deferred.await() }
+            val ack = withTimeout(SSH_OPEN_TIMEOUT_MS) { deferred.await() }
+            // The ack is handed off here, but the caller may have been
+            // cancelled in the meantime (the terminal screen closed). It
+            // will never install or close this tunnel, so release it now:
+            // the daemon counts a granted tunnel as open until it is told
+            // otherwise and would refuse every later open.
+            currentCoroutineContext().ensureActive()
+            return ack
+        } catch (error: CancellationException) {
+            releaseGrantedTunnel(session, transactionId)
+            throw error
         } finally {
             pendingSshOpenAcks.remove(key)
         }
+    }
+
+    /**
+     * Tells the daemon to drop a tunnel the caller will never use. Safe to
+     * send unconditionally: a tunnel that was denied, or one the daemon never
+     * created, is already gone on its side and the close is ignored there.
+     */
+    private fun releaseGrantedTunnel(session: RuntimeSession, tunnelId: ByteArray) {
+        runCatching { writeMessage(session.output, Message(SSH_CLOSE, tunnelId, mapOf(0 to "terminal closed"))) }
+            .onFailure { Log.w("Quava", "could not release abandoned ssh tunnel", it) }
     }
 
     internal fun sendSshData(session: RuntimeSession, tunnelId: ByteArray, chunk: ByteArray) {

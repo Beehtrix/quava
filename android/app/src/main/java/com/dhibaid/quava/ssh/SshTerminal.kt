@@ -11,6 +11,7 @@ import com.jcraft.jsch.KeyPair
 import com.jcraft.jsch.Session
 import com.jcraft.jsch.SocketFactory
 import com.jcraft.jsch.UserInfo
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -53,12 +54,32 @@ class SshTerminal(
     private var bridgeInput: TunnelInputStream? = null
     private var lastScreenPublishNanos = 0L
 
+    // The grant this particular connect() installed, so close() can release
+    // exactly it. A newer connect() may have opened a different tunnel by the
+    // time an older attempt is cleaned up, and closing that one would kill a
+    // live terminal.
+    @Volatile
+    private var installedGrant: PairingServer.SshTunnelGrant? = null
+
+    // Every connect() gets a generation. close() bumps it, so work that was
+    // already in flight (a tunnel grant still waiting on the daemon, a JSch
+    // handshake still running) can tell it has been abandoned and clean up
+    // after itself instead of installing state onto a closed terminal. Both
+    // connect() and close() run on the main thread; the read side runs on the
+    // IO dispatcher, hence volatile.
+    @Volatile
+    private var generation = 0
+
     fun connect() {
         close()
+        val myGeneration = ++generation
         emulator.reset()
         _screen.value = emulator.snapshot()
         lastScreenPublishNanos = 0L
         readerJob = scope.launch(Dispatchers.IO) {
+            // Held outside try so the cleanup paths can release this attempt's
+            // own tunnel, if the daemon granted one before it was abandoned.
+            var grant: PairingServer.SshTunnelGrant? = null
             try {
                 val jsch = JSch()
                 val keyPair = KeyPair.genKeyPair(jsch, KeyPair.ED25519)
@@ -71,7 +92,23 @@ class SshTerminal(
                 jsch.addIdentity("quava-android", privateKeyBlob, publicKeyBlob, null)
                 keyPair.dispose()
 
-                val fingerprint = pairingServer.openSshTunnel(publicKeyBlob).getOrThrow()
+                grant = pairingServer.openSshTunnel(publicKeyBlob).getOrThrow()
+
+                // From here on close() owns this tunnel: a handshake failure
+                // while this attempt is current is cleaned up by close(), and
+                // the generation checks release it if it was superseded. It is
+                // published before the check below so a close() racing in
+                // between always finds something to release; a release that
+                // happens twice is harmless, the daemon ignores the second.
+                installedGrant = grant
+
+                // The screen can be left while the daemon is still granting the
+                // tunnel. The grant has to be released either way, or the daemon
+                // keeps a tunnel nobody is pumping and refuses every later open.
+                if (myGeneration != generation) {
+                    pairingServer.closeSshTunnel("terminal closed", onlyTunnelId = grant.tunnelId)
+                    return@launch
+                }
 
                 val tunnelInput = TunnelInputStream()
                 bridgeInput = tunnelInput
@@ -87,13 +124,27 @@ class SshTerminal(
                 val nextSession = jsch.getSession("quava", "quava-tunnel", 0)
                 nextSession.setSocketFactory(TunnelSocketFactory(tunnelInput, pairingServer::sendSshData))
                 nextSession.setConfig("StrictHostKeyChecking", "yes")
-                nextSession.hostKeyRepository = PinnedHostKeyRepository(fingerprint)
+                nextSession.hostKeyRepository = PinnedHostKeyRepository(grant.hostKeyFingerprint)
                 nextSession.connect(10_000)
+
+                if (myGeneration != generation) {
+                    nextSession.disconnect()
+                    pairingServer.closeSshTunnel("terminal closed", onlyTunnelId = grant.tunnelId)
+                    return@launch
+                }
 
                 val nextChannel = nextSession.openChannel("shell") as ChannelShell
                 nextChannel.setPty(true)
                 nextChannel.setPtyType("xterm", 80, 24, 640, 480)
                 nextChannel.connect(5_000)
+
+                if (myGeneration != generation) {
+                    nextChannel.disconnect()
+                    nextSession.disconnect()
+                    pairingServer.closeSshTunnel("terminal closed", onlyTunnelId = grant.tunnelId)
+                    return@launch
+                }
+
                 session = nextSession
                 channel = nextChannel
                 input = nextChannel.outputStream
@@ -118,7 +169,20 @@ class SshTerminal(
                 }
 
                 readOutput(nextChannel.inputStream)
+            } catch (error: CancellationException) {
+                // close() already released whatever this attempt installed;
+                // a grant that arrived after the cancellation is released by
+                // the generation checks above.
+                throw error
             } catch (error: Exception) {
+                // A superseded attempt must not touch the shared terminal: the
+                // emulator now belongs to a newer connect(), and close() here
+                // would tear down the tunnel that attempt owns. Release only
+                // the tunnel this attempt was granted and leave the rest alone.
+                if (myGeneration != generation) {
+                    pairingServer.closeSshTunnel("terminal closed", onlyTunnelId = grant?.tunnelId)
+                    return@launch
+                }
                 Log.e("Quava", "ssh connection failed", error)
                 emulator.feed("\r\nConnection failed: ${error.message}\r\n")
                 _screen.value = emulator.snapshot()
@@ -143,6 +207,7 @@ class SshTerminal(
     }
 
     fun close() {
+        generation++
         readerJob?.cancel()
         readerJob = null
         writerJob?.cancel()
@@ -150,14 +215,35 @@ class SshTerminal(
         outbox?.close()
         outbox = null
         input = null
-        channel?.disconnect()
+        val oldChannel = channel
         channel = null
-        session?.disconnect()
+        val oldSession = session
         session = null
         bridgeInput?.signalEof()
         bridgeInput = null
+        // Release only the tunnel this terminal installed. A connect() that
+        // has already started a newer attempt owns a different grant, and
+        // tearing that down here would close a live shell.
+        val grant = installedGrant
+        installedGrant = null
         pairingServer.setSshListeners(null, null)
-        pairingServer.closeSshTunnel()
+
+        // close() is called from the UI (the screen's onDispose). Every step
+        // below writes to the Quava socket: JSch's disconnects send their
+        // closing packets through sendSshData, and the tunnel release sends
+        // SSH_CLOSE. Socket writes on the main thread throw
+        // NetworkOnMainThreadException, and a frame that fails half-way left
+        // the encrypted stream out of step with the daemon, which then
+        // dropped the whole session (issue #64). Do them on the IO
+        // dispatcher instead, in the same order as before.
+        if (oldChannel == null && oldSession == null && grant == null) return
+        scope.launch(Dispatchers.IO) {
+            runCatching { oldChannel?.disconnect() }
+            runCatching { oldSession?.disconnect() }
+            if (grant != null) {
+                pairingServer.closeSshTunnel("terminal closed", onlyTunnelId = grant.tunnelId)
+            }
+        }
     }
 
     private suspend fun readOutput(stream: InputStream) = withContext(Dispatchers.IO) {

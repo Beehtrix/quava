@@ -96,16 +96,31 @@ internal class SealingOutputStream(
         val data = pending.toByteArray()
         var position = 0
 
-        while (data.size - position >= 4) {
-            val length = ByteBuffer.wrap(data, position, 4).int
-            if (length !in 1..maxFrame) throw IOException("invalid frame length $length")
-            if (data.size - position < 4 + length) break
+        try {
+            while (data.size - position >= 4) {
+                val length = ByteBuffer.wrap(data, position, 4).int
+                if (length !in 1..maxFrame) throw IOException("invalid frame length $length")
+                if (data.size - position < 4 + length) break
 
-            // Seal only the message; the record's own length prefix replaces the caller's.
-            val record = FrameCipher.seal(key, counter++, data.copyOfRange(position + 4, position + 4 + length))
-            out.write(ByteBuffer.allocate(4).putInt(record.size).array())
-            out.write(record)
-            position += 4 + length
+                // Seal only the message; the record's own length prefix replaces the caller's.
+                val sealed = FrameCipher.seal(key, counter, data.copyOfRange(position + 4, position + 4 + length))
+                val record = ByteBuffer.allocate(4 + sealed.size).putInt(sealed.size).put(sealed).array()
+                out.write(record)
+
+                // The counter only moves once the record has been handed to
+                // the socket. A write refused before any byte left (for
+                // example NetworkOnMainThreadException) must not burn a nonce:
+                // the daemon would then fail to authenticate every later frame
+                // and drop the whole session.
+                counter++
+                position += 4 + length
+            }
+        } catch (error: Throwable) {
+            // The failed frame is reported to its writer, so it is discarded
+            // here instead of being sent later, out of context, behind
+            // whatever the next caller writes.
+            pending.reset()
+            throw error
         }
 
         pending.reset()
