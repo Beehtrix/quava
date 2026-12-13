@@ -13,6 +13,10 @@
     <!-- Android 13+: needed to show the foreground service notification -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Lets Quava show Android's own "stop optimizing battery usage?" prompt.
+         The always-on connection is the app's core function (issue #39). -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
     <!-- Lets the app read the mobile network type (4G/5G) to show on the computer, and watch
          active-call state so the computer's audio can be muted during calls. Optional. -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
@@ -21,6 +25,23 @@
     <!-- Notification access is granted by the user in Android's
          Notification Access settings; the listener service declares the
          BIND_NOTIFICATION_LISTENER_SERVICE permission itself below. -->
+
+    <!-- Vendor battery-manager apps whose settings screens Quava can open
+         (see OemBatteryManagers.kt). Android 11+ hides other packages unless
+         they are listed here. -->
+    <queries>
+        <package android:name="com.asus.mobilemanager" />
+        <package android:name="com.coloros.safecenter" />
+        <package android:name="com.huawei.systemmanager" />
+        <package android:name="com.iqoo.secure" />
+        <package android:name="com.miui.powerkeeper" />
+        <package android:name="com.miui.securitycenter" />
+        <package android:name="com.oneplus.security" />
+        <package android:name="com.oppo.safe" />
+        <package android:name="com.samsung.android.lool" />
+        <package android:name="com.samsung.android.sm" />
+        <package android:name="com.vivo.permissionmanager" />
+    </queries>
 
     <application
         android:allowBackup="true"
