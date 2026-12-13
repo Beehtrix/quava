@@ -1,6 +1,6 @@
 import "./style.css";
 
-import { Events } from "@wailsio/runtime";
+import { Events, Window } from "@wailsio/runtime";
 import { ThemeService } from "../bindings/quava-gui";
 import { icon, type IconKind } from "./icons";
 import { audioPage } from "./pages/audio";
@@ -68,6 +68,15 @@ function show(id: string): void {
 const refresh = document.getElementById("refresh")!;
 refresh.append(icon("refresh", 20));
 refresh.addEventListener("click", () => void refreshDevicesInteractive());
+
+// The window is frameless, so the title bar carries its own controls.
+const minimise = document.getElementById("minimise")!;
+minimise.append(icon("minimise", 18));
+minimise.addEventListener("click", () => void Window.Minimise());
+
+const close = document.getElementById("close")!;
+close.append(icon("close", 18));
+close.addEventListener("click", () => void Window.Close());
 
 /* ---- Daemon status pill ------------------------------------------------------ */
 

@@ -5,7 +5,7 @@ export type IconKind =
   | "phone" | "music" | "speaker" | "speaker-muted" | "bell" | "play" | "pause"
   | "next" | "prev" | "shuffle" | "repeat" | "repeat-one" | "refresh" | "search"
   | "check" | "chevron" | "clipboard" | "ping" | "battery" | "bolt" | "wifi"
-  | "signal" | "bluetooth" | "settings";
+  | "signal" | "bluetooth" | "settings" | "minimise" | "close";
 
 const STROKE = 'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"';
 const FILL = 'fill="currentColor"';
@@ -32,6 +32,8 @@ const SHAPES: Record<Exclude<IconKind, "battery" | "wifi" | "signal">, string> =
   bolt: `<path d="M13.2 2.5 5.8 13.2a.5.5 0 0 0 .4.8H11l-1 7.5 7.4-10.7a.5.5 0 0 0-.4-.8H12z" ${FILL}/>`,
   bluetooth: `<path d="M7 7.5l10 9-5 4.5V3l5 4.5-10 9" ${STROKE}/>`,
   settings: `<path d="M4 7h8M16.5 7H20M4 17h3M11.5 17H20" ${STROKE}/><circle cx="14" cy="7" r="2.3" ${STROKE}/><circle cx="9" cy="17" r="2.3" ${STROKE}/>`,
+  minimise: `<path d="M6.5 12h11" ${STROKE}/>`,
+  close: `<path d="M7 7l10 10M17 7 7 17" ${STROKE}/>`,
 };
 
 /** Fill fraction shapes. level: battery 0..100, wifi and signal 0..4, -1 = unknown. */

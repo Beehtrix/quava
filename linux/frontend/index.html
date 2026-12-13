@@ -9,7 +9,11 @@
   <body>
     <header class="q-titlebar">
       <span class="q-wordmark">QUAVA</span>
-      <button id="refresh" class="q-icon-button q-titlebar-action" title="Refresh devices" aria-label="Refresh devices"></button>
+      <div class="q-titlebar-actions">
+        <button id="refresh" class="q-icon-button" title="Refresh devices" aria-label="Refresh devices"></button>
+        <button id="minimise" class="q-icon-button q-window-button" title="Minimise" aria-label="Minimise"></button>
+        <button id="close" class="q-icon-button q-window-button q-window-close" title="Close" aria-label="Close"></button>
+      </div>
       <div id="progress" class="q-progress" aria-hidden="true"></div>
     </header>
     <div class="q-body-grid">

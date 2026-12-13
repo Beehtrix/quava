@@ -136,6 +136,9 @@ h1, h2, h3, p {
   min-height: 46px;
   background: var(--chrome);
   border-bottom: 1px solid var(--line);
+  /* The window is frameless: dragging the title bar moves it. */
+  --wails-draggable: drag;
+  user-select: none;
 }
 
 .q-wordmark {
@@ -144,9 +147,23 @@ h1, h2, h3, p {
   letter-spacing: 1.5px;
 }
 
-.q-titlebar-action {
+.q-titlebar-actions {
   position: absolute;
-  right: 8px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  --wails-draggable: no-drag;
+}
+
+.q-window-button {
+  width: 32px;
+  height: 32px;
+}
+
+.q-window-close:hover:not(:disabled) {
+  background: #c42b1c;
+  color: #fff;
 }
 
 /* Thin sweep under the title bar while something loads. */

@@ -54,7 +54,11 @@ func main() {
 	})
 
 	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:            "Quava",
+		Title: "Quava",
+		// The page draws its own title bar (wordmark, refresh, minimise and
+		// close), so the window manager's title bar would only repeat it in
+		// the system theme's colours.
+		Frameless:        true,
 		Width:            1080,
 		Height:           740,
 		MinWidth:         760,
