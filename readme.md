@@ -7,7 +7,7 @@ controls, remote input (touchpad and keyboard), ping/ring, and system volume.
 | --- | --- | --- |
 | `quavad` | Background daemon (Go). Talks to the phone, owns all state. | `daemon/quavad` |
 | `quava` | Command-line tool for the daemon (Go). | `daemon/cli` |
-| Quava (desktop) | GTK4 app (C). Optional, talks to the daemon. | `linux/` |
+| Quava (desktop) | [Wails](https://v3.wails.io) app (Go + TypeScript). Optional, talks to the daemon. | `linux/` |
 | Quava (Android) | Phone app (Kotlin, Jetpack Compose). | `android/` |
 
 ## Releases
@@ -87,12 +87,12 @@ systemctl --user restart quavad.service
 
 ### Desktop app
 
-| Needs | Fedora package |
-| --- | --- |
-| GTK 4 (4.20 recommended; follows the system dark/light setting) | `gtk4-devel` |
-| JSON-GLib | `json-glib-devel` |
-| `glib-compile-resources` (bundles the stylesheet and icon) | `glib2-devel` |
-| GCC, make, pkg-config | `gcc make pkgconf-pkg-config` |
+| Needs | Fedora package | Debian/Ubuntu package |
+| --- | --- | --- |
+| Go 1.26 or newer | `golang` | `golang` |
+| Node.js 20+ and npm (builds the frontend) | `nodejs npm` | `nodejs npm` |
+| GTK 3 and WebKitGTK 4.1 development files | `gtk3-devel webkit2gtk4.1-devel` | `libgtk-3-dev libwebkit2gtk-4.1-dev` |
+| GCC, make, pkg-config | `gcc make pkgconf-pkg-config` | `build-essential pkg-config` |
 
 ```sh
 cd linux
@@ -100,8 +100,14 @@ make run        # build and launch
 make install    # add Quava to your app menu (installs quava-gui and its icon)
 ```
 
-The app also registers its own launcher entry and icon on every start, which is
-what makes the icon show up in the dock on Wayland.
+The app follows the desktop's light/dark setting (through the XDG desktop portal)
+and registers its own launcher entry and icon on every start, which is what makes
+the icon show up in the dock on Wayland.
+
+For development, `make dev` (needs the Wails CLI:
+`go install -tags gtk3 github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`) rebuilds the Go
+side on change and hot-reloads the frontend. After changing a Go service's methods,
+run `make bindings` and commit the regenerated `frontend/bindings`.
 
 ## Install on Android
 

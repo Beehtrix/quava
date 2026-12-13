@@ -42,7 +42,7 @@ AI-generated code is acceptable if you (1) fully understand it, (2) can debug it
 1. Changes go through a pull request against `main` — direct pushes aren't accepted (branch
    protection requires it).
 2. CI (`.github/workflows/ci.yml`) must pass: daemon lint + build, the Linux desktop app's
-   strict-warnings build, and an Android debug build.
+   build, tests and up-to-date bindings, and an Android debug build.
 3. Update the README or the relevant file in `docs/` if your change affects build steps, usage,
    or anything else documented there.
 4. Quava is currently maintained by one person ([@DHIBAID](https://github.com/DHIBAID)), so no

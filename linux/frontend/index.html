@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Quava</title>
+  </head>
+  <body>
+    <header class="q-titlebar">
+      <span class="q-wordmark">QUAVA</span>
+      <button id="refresh" class="q-icon-button q-titlebar-action" title="Refresh devices" aria-label="Refresh devices"></button>
+      <div id="progress" class="q-progress" aria-hidden="true"></div>
+    </header>
+    <div class="q-body-grid">
+      <aside class="q-sidebar">
+        <nav id="nav" class="q-nav-list" role="tablist" aria-label="Pages"></nav>
+        <div class="q-daemon" role="status">
+          <span id="daemon-dot" class="q-daemon-dot"></span>
+          <span id="daemon-label" class="q-body">Connecting…</span>
+        </div>
+      </aside>
+      <main id="scroller" class="q-scroller">
+        <div id="content" class="q-column"></div>
+      </main>
+    </div>
+    <div id="toast" class="q-toast" role="status" aria-live="polite"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

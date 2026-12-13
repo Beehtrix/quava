@@ -1,0 +1,8 @@
+build/
+frontend/node_modules/
+frontend/dist/
+dist/
+
+# The repo root ignores "quava-gui" (the binary); the generated bindings
+# directory shares that name and must be tracked.
+!frontend/bindings/quava-gui/
