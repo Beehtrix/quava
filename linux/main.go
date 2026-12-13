@@ -59,10 +59,10 @@ func main() {
 		// close), so the window manager's title bar would only repeat it in
 		// the system theme's colours.
 		Frameless:        true,
-		Width:            1080,
-		Height:           740,
-		MinWidth:         760,
-		MinHeight:        520,
+		Width:            980,
+		Height:           670,
+		MinWidth:         690,
+		MinHeight:        470,
 		BackgroundColour: application.NewRGB(26, 25, 21),
 		URL:              "/",
 	})

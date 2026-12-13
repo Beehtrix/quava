@@ -89,6 +89,9 @@ body {
 }
 
 body {
+  /* Everything below is sized in px from the GTK app, which read a little
+     large in a webview; this shrinks the whole UI evenly. */
+  zoom: 0.9;
   display: flex;
   flex-direction: column;
   overflow: hidden;
