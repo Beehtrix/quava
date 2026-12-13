@@ -97,20 +97,55 @@ jobs:
   linux-desktop:
     name: Linux desktop build
     if: github.event.pull_request.draft != true
-    # Same pin as release.yml: ubuntu-24.04 has new-enough GTK (4.8+/4.10+ APIs
-    # this code uses) without the glibc version ubuntu-latest currently floats to.
+    # Same pin as release.yml: an LTS image for broad glibc compatibility.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
 
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: linux/go.mod
+          cache-dependency-path: linux/go.sum
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: linux/frontend/package-lock.json
+
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libgtk-4-dev libjson-glib-dev libglib2.0-dev libglib2.0-bin gettext-base
+          sudo apt-get install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+
+      - name: gofmt check
+        working-directory: linux
+        run: |
+          out="$(gofmt -l .)"
+          if [ -n "$out" ]; then
+            echo "The following files are not gofmt'd:"
+            echo "$out"
+            exit 1
+          fi
 
       - name: Build
         working-directory: linux
         run: make build
+
+      - name: go vet + tests
+        working-directory: linux
+        run: |
+          go vet -tags gtk3 ./...
+          make test
+
+      # The TypeScript bindings are generated from the Go services and
+      # committed; fail if a Go change was pushed without regenerating them.
+      - name: Bindings are up to date
+        working-directory: linux
+        run: |
+          go install -tags gtk3 "github.com/wailsapp/wails/v3/cmd/wails3@$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
+          make bindings
+          git diff --exit-code -- frontend/bindings
 
   android:
     name: Android build (debug)

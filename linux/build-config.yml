@@ -1,0 +1,30 @@
+# Configuration for `make dev` (wails3 dev): rebuilds the Go side when a .go
+# file changes and serves the frontend from Vite with hot reload.
+version: '3'
+
+dev_mode:
+  root_path: .
+  log_level: warn
+  debounce: 1000
+  ignore:
+    dir:
+      - .git
+      - node_modules
+      - frontend
+      - build
+    file:
+      - "*_test.go"
+    watched_extension:
+      - "*.go"
+    git_ignore: true
+  executes:
+    # The binary embeds frontend/dist, which must exist even in dev mode.
+    - cmd: mkdir -p frontend/dist build
+      type: blocking
+    - cmd: go build -tags gtk3 -buildvcs=false -gcflags=all=-l -o build/quava-gui-dev .
+      type: blocking
+    - cmd: npm --prefix frontend run dev
+      type: background
+    - cmd: ./build/quava-gui-dev
+      type: primary
+      exit_policy: shutdown

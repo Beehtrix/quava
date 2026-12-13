@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<gresources>
-  <gresource prefix="/io/quava/Desktop">
-    <file>app-dark.css</file>
-    <file>app-light.css</file>
-    <file alias="icons/hicolor/192x192/apps/io.quava.Desktop.png">icon.png</file>
-  </gresource>
-</gresources>

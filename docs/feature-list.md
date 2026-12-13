@@ -28,6 +28,7 @@
 - [ ] Mute host audio when an incoming call is detected
 - [ ] Pause host audio when an active call is detected
 - [ ] Customization of UI (maybe custom CSS)
+- [ ] Allow brightness control of both client and host from the other device
 
 
 ## In depth features:

@@ -94,10 +94,15 @@ if [ "$ARCH" = "amd64" ]; then
 		install -Dm755 "$TMP/quava-gui.AppImage" "$BIN_DIR/quava-gui"
 		(cd "$TMP" && ./quava-gui.AppImage --appimage-extract >/dev/null 2>&1) || true
 		if [ -d "$TMP/squashfs-root" ]; then
-			install -Dm644 "$TMP/squashfs-root/usr/share/applications/io.quava.Desktop.desktop" \
-				"$APPS_DIR/io.quava.Desktop.desktop"
-			install -Dm644 "$TMP/squashfs-root/usr/share/icons/hicolor/192x192/apps/io.quava.Desktop.png" \
-				"$ICONS_DIR/io.quava.Desktop.png"
+			# Older (GTK) AppImages keep these under usr/share; the Wails ones
+			# keep them at the AppImage root, as the AppImage spec requires.
+			ROOT="$TMP/squashfs-root"
+			DESKTOP="$ROOT/usr/share/applications/io.quava.Desktop.desktop"
+			[ -f "$DESKTOP" ] || DESKTOP="$ROOT/io.quava.Desktop.desktop"
+			ICON="$ROOT/usr/share/icons/hicolor/192x192/apps/io.quava.Desktop.png"
+			[ -f "$ICON" ] || ICON="$ROOT/.DirIcon"
+			install -Dm644 "$DESKTOP" "$APPS_DIR/io.quava.Desktop.desktop"
+			install -Dm644 "$ICON" "$ICONS_DIR/io.quava.Desktop.png"
 		else
 			echo "warning: could not unpack the GUI AppImage -- no app-menu entry installed, but $BIN_DIR/quava-gui still works." >&2
 		fi
