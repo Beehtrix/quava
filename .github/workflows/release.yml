@@ -86,7 +86,10 @@ jobs:
       - name: Install nfpm and the Wails CLI
         working-directory: linux
         run: |
-          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
+          # nfpm is pinned, and may fetch the newer Go toolchain it needs:
+          # setup-go sets GOTOOLCHAIN=local to the app's Go version, and
+          # recent nfpm releases require a newer one.
+          GOTOOLCHAIN=auto go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
           go install -tags gtk3 "github.com/wailsapp/wails/v3/cmd/wails3@$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
 
       - name: Build
