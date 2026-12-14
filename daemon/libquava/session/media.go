@@ -624,7 +624,7 @@ func mediaArtwork(ctx context.Context, rawURL string) ([]byte, error) {
 
 		defer func() {
 			if err := response.Body.Close(); err != nil {
-				log.Printf("failed to close artwork connection: %v", err)
+				log.Printf("artwork: close response body: %v", err)
 			}
 		}()
 

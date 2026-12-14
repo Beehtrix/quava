@@ -156,7 +156,7 @@ func (d *DBusNotificationService) run(ctx context.Context, conn *dbus.Conn, mess
 	defer close(done)
 	defer func() {
 		if err := conn.Close(); err != nil {
-			log.Printf("failed to close D-Bus connection: %v", err)
+			log.Printf("notifications: close dbus connection: %v", err)
 		}
 	}()
 
@@ -308,7 +308,7 @@ func loadNotificationIcon(path string) []byte {
 
 	defer func() {
 		if err := file.Close(); err != nil {
-			log.Printf("failed to close D-Bus connection: %v", err)
+			log.Printf("notifications: close dbus connection: %v", err)
 		}
 	}()
 
@@ -372,7 +372,7 @@ func CloseNotification(id uint32) error {
 
 	defer func() {
 		if err := conn.Close(); err != nil {
-			log.Printf("failed to close D-Bus connection: %v", err)
+			log.Printf("notifications: close dbus connection: %v", err)
 		}
 	}()
 

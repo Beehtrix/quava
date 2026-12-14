@@ -282,7 +282,7 @@ func (d *Daemon) pair(req models.Request, dec *json.Decoder, enc *json.Encoder) 
 	// A newly paired phone should just work: connect now, and keep doing so.
 	if d.store.AutoConnect(result.PeerDeviceID) {
 		if err := d.startSession(result.PeerDeviceID); err != nil {
-			log.Printf("auto-connect after pairing: %v", err)
+			log.Printf("session: auto-connect after pairing: %v", err)
 		}
 	}
 

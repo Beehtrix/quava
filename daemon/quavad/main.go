@@ -119,7 +119,7 @@ func main() {
 		connections:  map[net.Conn]struct{}{},
 	}
 	if service, err := quavassh.NewService(filepath.Join(store.Dir(), "ssh_host_key")); err != nil {
-		log.Printf("SSH service unavailable: %v", err)
+		log.Printf("ssh: service unavailable: %v", err)
 	} else {
 		d.sshService = service
 	}
@@ -165,7 +165,7 @@ func main() {
 		d.androidNotifications.SetFilters(d.store.NotificationFilters())
 		defer func() {
 			if err := d.androidNotifications.Close(); err != nil {
-				log.Printf("failed to stop Android Notification service: %v", err)
+				log.Printf("notifications: stop android bridge: %v", err)
 			}
 		}()
 	}
@@ -174,12 +174,12 @@ func main() {
 	defer notifCancel()
 
 	if err := d.dbusNotifications.StartNotificationService(notifCtx); err != nil {
-		log.Printf("notificaions: failed to start: %v", err)
+		log.Printf("notifications: start: %v", err)
 	}
 
 	defer func() {
 		if err := d.dbusNotifications.StopNotificationService(); err != nil {
-			log.Printf("failed to close D-Bus connection: %v", err)
+			log.Printf("notifications: close dbus connection: %v", err)
 		}
 	}()
 

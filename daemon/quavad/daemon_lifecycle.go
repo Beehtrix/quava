@@ -130,7 +130,7 @@ func (d *Daemon) startAutoConnect() {
 
 	for _, id := range ids {
 		if err := d.startSession(id); err != nil {
-			log.Printf("auto-connect %s: %v", id, err)
+			log.Printf("session: auto-connect %s: %v", id, err)
 		}
 	}
 }
